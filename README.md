@@ -23,13 +23,13 @@ Not a policy approver, not AUGUR (veto simulation), and not VANGUARD. Mentions o
 
 IMPLEMENTED (tests passed 2026-11-15): `IntegrityLayer` (refuses non-finite error), `InvariantMonitor`, `DriftMonitor`, `MandateLayer` (clamps an action delta; not called by `FortressUnified.process`), `OscillationDetector`, three controllers, and `ImmutableAuditLedger` (HMAC-signed, hash-chained records, verified by `verify_integrity`). `FortressUnified.process` applies only the numeric-safety refusal itself. It builds an `InvariantMonitor` and a `DriftMonitor` and calls neither.
 
-The "Lyapunov" and "energy" names describe heuristics. This repo contains no stability proof (INFERRED from inspection; REPORTED by Phase 0). Do not read the names as a stability or containment guarantee.
+In `lyapunov` mode the "FIM divergence" term is seeded random noise (`rng.randn`, seed `rng_seed=42`), not a measurement of the input, so it adds a repeatable but meaningless amount to `distortion` (INSPECTED, `LyapunovController.process`). The "Lyapunov" and "energy" names describe heuristics. This repo contains no stability proof (INFERRED from inspection; REPORTED by Phase 0). Do not read the names as a stability or containment guarantee.
 
 Tunables are engineering guesses, not fitted values: `activation_threshold=0.45`, `authority_enter_threshold=0.55`, `authority_exit_threshold=0.35`, `nominal_slew=0.20`, `sensitivity=15.0`, `max_contraction_ratio=0.98`, `fim_beta=0.90`, `recovery_freeze_cycles=8`, `prov_risk_no_sig=0.5`, `rng_seed=42`, and others in `FortressConfig`.
 
 ## Layout and interfaces
 
-Single top-level module `fortress_unified.py`, plus the optional `fortress_cns_connector.py` and tests at the repo root. Exposed: `FortressConfig`, `FortressUnified.process(payload, error, live_signal)`, `kernel.audit` (the ledger). Consumed: nothing external.
+Single top-level module `fortress_unified.py`, plus the optional `fortress_cns_connector.py` and tests at the repo root. Exposed: `FortressConfig`, `Payload(body, metadata)`, `FortressUnified.process(payload, error, live_signal)` (result fields under Install and quick start), `kernel.audit` (the ledger). Consumed: nothing external.
 
 ## Trust model and failure behavior
 
@@ -46,6 +46,19 @@ Single top-level module `fortress_unified.py`, plus the optional `fortress_cns_c
 pip install -e '.[dev]'
 python -m pytest -q
 ```
+
+Running the kernel itself (energy mode, the default):
+
+```python
+from fortress_unified import FortressConfig, FortressUnified, Payload
+
+fortress = FortressUnified(FortressConfig(controller_mode="energy"))
+payload = Payload("System stable", {"source_id": "test"})
+result = fortress.process(payload, 5.0, 100.0)  # payload, error, live_signal
+print(result["output"], result["mode"], result["integrity"])
+```
+
+EXECUTED 2026-12-02: prints `90.0 NOMINAL UNVERIFIED`, after a logged warning that no audit key is set (see Trust model). `process` returns a dict. Every mode adds `distortion`, `integrity` (`VERIFIED` only when a `provenance_key` is set and the payload's signature matches, otherwise `UNVERIFIED`) and `state_commitment` (the ledger hash of this decision), plus `oscillation_detected` when the oscillation check is on. The rest depends on the mode: `energy` gives `output`, `blending_coefficient`, `variance`, `mode`, `mode_changed`, `controller`; `lyapunov` gives `output`, `authority`, `distortion`, `regime`, `controller`; `sage` gives `output`, `regime`, `volatility`, `controller`.
 
 The wheel lists `fortress_unified` and `fortress_cns_connector` as modules. No `tests/` folder exists: the tests are `test_*.py` at the repo root.
 
