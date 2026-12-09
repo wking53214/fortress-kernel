@@ -2,7 +2,7 @@
 
 Optional containment pack for the governed action gate (`observe-perceive`): a heuristic bounded-slew controller (three modes) with an HMAC-signed audit ledger. In the `lyapunov` and `energy` modes it limits how fast its blending coefficient (the share of the live signal it lets through) may change per call. It does not limit how fast the output itself moves: a jump in the live signal passes straight through, and the `sage` mode has no slew limit (EXECUTED 2026-11-15). It is not a verified controller and it enforces nothing outside its own process.
 
-Status: Alpha, version 0.1.0 (`pyproject.toml`). Last checked 2026-11-15 at commit `f5d15b2`. License: Apache-2.0. Default branch is `main` (checked 2026-11-18; it was `Main` on 2026-11-15, and that branch no longer exists). numpy is the only runtime dependency.
+Status: Alpha, version 0.1.0 (`pyproject.toml`). Last checked 2026-12-09 at commit `6e706c0` (it read `f5d15b2` on 2026-11-15). License: Apache-2.0. Default branch is `main` (checked 2026-11-18; it was `Main` on 2026-11-15, and that branch no longer exists). numpy is the only runtime dependency.
 
 ## Role Within ≡TACK
 
@@ -10,7 +10,7 @@ Status: Alpha, version 0.1.0 (`pyproject.toml`). Last checked 2026-11-15 at comm
 - **What it owns.** Its controller state, its integrity, invariant, drift and oscillation checks, and its own audit ledger.
 - **What it contributes.** A guard whose blending coefficient has a bounded slew, placed after PERCEIVE and before or around execution, where a consumer chooses to use it.
 - **What it does not own.** Policy approval, grants, simulation of futures, execution, or any enforcement of its verdicts. It returns a result; the caller decides whether to halt.
-- **Depends on.** numpy. Optionally CNS v4.3.0 for the connector.
+- **Depends on.** numpy. Optionally CNS v4.4.0 for the connector (the `pyproject.toml` pin).
 - **Depended on by.** `observe-perceive` through its `fortress` extra and `fortress_perceive_adapter.py` (INSPECTED: the adapter and two tests exist there). Whether that path runs in any live setup is UNKNOWN.
 - **Verified versus declared.** The adapter wiring exists in code. Nothing here proves the containment holds end to end.
 - **Governance and control design.** Containment, not authority. Fail-closed behavior depends on the consuming adapter treating a refusal as a halt; that is observe-perceive's job, not this repo's.
@@ -64,7 +64,7 @@ The wheel lists `fortress_unified` and `fortress_cns_connector` as modules. No `
 
 ## Testing and verification
 
-EXECUTED 2026-11-15 (Python 3.13): 82 passed, 1 skipped, 3 subtests passed. The skip is the CNS connector test because CNS was not installed. The README's earlier "48 tests" was stale. This shows the code behaves as tested. It does not show the controller is stable or the containment is sufficient.
+EXECUTED 2026-12-09 at `6e706c0` (Python 3.13): 90 passed, 1 skipped, 3 subtests passed without CNS; 153 passed with CNS v4.4.0 installed. The skip is the CNS connector test because CNS was not installed. (On 2026-11-15 the count was 82 passed, 1 skipped.) The README's earlier "48 tests" was stale. This shows the code behaves as tested. It does not show the controller is stable or the containment is sufficient.
 
 ## Known limitations
 
