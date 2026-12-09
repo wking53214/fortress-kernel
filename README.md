@@ -62,9 +62,27 @@ EXECUTED 2026-12-02: prints `90.0 NOMINAL UNVERIFIED`, after a logged warning th
 
 The wheel lists `fortress_unified` and `fortress_cns_connector` as modules. No `tests/` folder exists: the tests are `test_*.py` at the repo root.
 
+Key setup (EXECUTED 2026-12-09 at `8450b88`, Python 3.13). Set the audit key in the environment before building the kernel, and give the provenance key as bytes in the config:
+
+```python
+import os
+os.environ["FORTRESS_AUDIT_KEY"] = "replace-with-a-secret-from-your-store"   # read when the ledger is built
+from fortress_unified import FortressConfig, FortressUnified, Payload, payload_signature
+
+fortress = FortressUnified(FortressConfig(provenance_key=b"replace-with-a-secret"))
+payload = Payload("System stable", {"source_id": "test"})
+payload.metadata["signature"] = payload_signature(b"replace-with-a-secret", payload)
+result = fortress.process(payload, 5.0, 100.0)
+print(fortress.audit.ephemeral_key, result["integrity"], fortress.audit.verify_integrity())   # False VERIFIED True
+```
+
+Packaging and files: the wheel contains only `fortress_unified.py` and `fortress_cns_connector.py` (EXECUTED 2026-12-09: `pip wheel` then listing the archive). The `__init__.py` at the repo root is not in the wheel, and the tests are not either. The three `.ghost_*.json` files are output of the ghost_tools scanner, not part of the kernel: `.ghost_baseline.json` (currently an empty list), `.ghost_casefile.json` (a recorded decision for each finding) and `.ghost_ledger.json` (the scan run history).
+
 ## Testing and verification
 
 EXECUTED 2026-12-09 at `6e706c0` (Python 3.13): 90 passed, 1 skipped, 3 subtests passed without CNS; 153 passed with CNS v4.4.0 installed. The skip is the CNS connector test because CNS was not installed. (On 2026-11-15 the count was 82 passed, 1 skipped.) The README's earlier "48 tests" was stale. This shows the code behaves as tested. It does not show the controller is stable or the containment is sufficient.
+
+CI (`.github/workflows/tests.yml`, INSPECTED 2026-12-09) has three jobs on every push and pull request. `tests` installs `.[dev]` on Python 3.10, 3.11 and 3.12, fails if collection finds no tests, then runs the suite. `cns` installs `.[dev,cns]` on 3.11 and 3.12 with `FORTRESS_REQUIRE_CNS=1`, so the connector tests cannot skip. `wheel` builds the wheel, installs it in a clean environment outside the checkout and imports `fortress_unified` from it.
 
 ## Known limitations
 
