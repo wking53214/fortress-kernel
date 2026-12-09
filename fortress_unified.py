@@ -2,8 +2,8 @@
 FORTRESS Unified Governance Kernel
 
 Merges three control strategies:
-- SAGE-K: Multi-agent adaptive learning
-- Lyapunov: Stability-proven integrity control
+- SAGE-K: Threshold-based regime lookup (no learning)
+- Lyapunov: Heuristic bounded-slew integrity control (no stability proof)
 - Energy: State transition logging with hysteresis
 
 Single unified orchestrator with pluggable controllers.
@@ -395,7 +395,7 @@ class Controller(ABC):
 # ============================================================================
 
 class SAGEController(Controller):
-    """Multi-agent adaptive learning (SAGE-K style)."""
+    """Threshold-based regime lookup (SAGE-K style); it does not learn."""
 
     def __init__(self, config: FortressConfig):
         super().__init__(config)
@@ -427,7 +427,7 @@ class SAGEController(Controller):
 
 
 class LyapunovController(Controller):
-    """Stability-proven with FIM tracking."""
+    """Heuristic bounded-slew control with FIM tracking; no stability proof."""
 
     def __init__(self, config: FortressConfig):
         super().__init__(config)
