@@ -2,7 +2,7 @@
 
 Optional containment pack for the governed action gate (`observe-perceive`): a heuristic bounded-slew controller (three modes) with an HMAC-signed audit ledger. In the `lyapunov` and `energy` modes it limits how fast its blending coefficient (the share of the live signal it lets through) may change per call. It does not limit how fast the output itself moves: a jump in the live signal passes straight through, and the `sage` mode has no slew limit (EXECUTED 2026-11-15). It is not a verified controller and it enforces nothing outside its own process.
 
-Status: Alpha, version 0.1.0 (`pyproject.toml`). Last checked 2026-11-15 at commit `f5d15b2`. License: Apache-2.0. Default branch is `main` (checked 2026-11-18; it was `Main` on 2026-11-15, and that branch no longer exists). numpy is the only runtime dependency.
+Status: Alpha, version 0.1.0 (`pyproject.toml`). Last checked 2026-12-09 at commit `6e706c0` (it read `f5d15b2` on 2026-11-15). License: Apache-2.0. Default branch is `main` (checked 2026-11-18; it was `Main` on 2026-11-15, and that branch no longer exists). numpy is the only runtime dependency.
 
 ## Role Within ≡TACK
 
@@ -10,7 +10,7 @@ Status: Alpha, version 0.1.0 (`pyproject.toml`). Last checked 2026-11-15 at comm
 - **What it owns.** Its controller state, its integrity, invariant, drift and oscillation checks, and its own audit ledger.
 - **What it contributes.** A guard whose blending coefficient has a bounded slew, placed after PERCEIVE and before or around execution, where a consumer chooses to use it.
 - **What it does not own.** Policy approval, grants, simulation of futures, execution, or any enforcement of its verdicts. It returns a result; the caller decides whether to halt.
-- **Depends on.** numpy. Optionally CNS v4.3.0 for the connector.
+- **Depends on.** numpy. Optionally CNS v4.4.0 for the connector (the `pyproject.toml` pin).
 - **Depended on by.** `observe-perceive` through its `fortress` extra and `fortress_perceive_adapter.py` (INSPECTED: the adapter and two tests exist there). Whether that path runs in any live setup is UNKNOWN.
 - **Verified versus declared.** The adapter wiring exists in code. Nothing here proves the containment holds end to end.
 - **Governance and control design.** Containment, not authority. Fail-closed behavior depends on the consuming adapter treating a refusal as a halt; that is observe-perceive's job, not this repo's.
@@ -37,7 +37,7 @@ Single top-level module `fortress_unified.py`, plus the optional `fortress_cns_c
 - **Old commit with a hard-coded key.** Commit `4105ccb5` signs with the fixed key `"fortress-key"` (INSPECTED with `git show`). Anyone who installs that commit has a publicly known signing key. `observe-perceive` used to pin it; its `fortress` extra now pins `f5d15b2` (2026-11-13), which is after the default key was removed (INSPECTED on observe-perceive main, 2026-11-21). Any other consumer still pinned to `4105ccb5` should move.
 - HMAC with a shared key is integrity checking, not authentication of who wrote a record. Hashing is not authorization.
 - **Provenance is checked only when you give a key.** `FortressConfig(provenance_key=...)` takes the key as bytes; there is no default and the key is never written to the audit record or the config's repr. A payload is `VERIFIED` only when its `signature` metadata equals `payload_signature(key, payload)`, the HMAC-SHA256 of its `source_id` and body. With no key, nothing is verified and every payload carries the 0.5 unsigned risk. The `lyapunov` and `energy` controllers use the same check, so adding `source_id` and `signature` keys with made-up values no longer removes the penalty. The check proves the holder of the key signed that body and source; it does not prove the source is who it says, and it does not stop a replay of an old signed payload. Key storage and rotation are the caller's job.
-- **Fixed fallback and silent defaults.** When the override engages, the output is blended toward the constant `50.0`, which is written in the code and is not configurable. Any `controller_mode` other than `sage` or `lyapunov`, including a typo, silently selects `energy`. Thirteen of the 29 `FortressConfig` fields, including `activation_threshold`, are never read by the code (INSPECTED).
+- **Fixed fallback and silent defaults.** When the override engages, the output is blended toward the constant `50.0`, which is written in the code and is not configurable. Any `controller_mode` other than `sage` or `lyapunov`, including a typo, silently selects `energy`. Thirteen of the 30 `FortressConfig` fields, including `activation_threshold`, are never read by the code (INSPECTED).
 - **Failure behavior.** A NaN or infinite error is refused. Other inputs can still fail late: see the connector notes below for float32, huge values and NaN signals, each of which raises after the controller state has been updated.
 
 ## Install and quick start
@@ -62,9 +62,27 @@ EXECUTED 2026-12-02: prints `90.0 NOMINAL UNVERIFIED`, after a logged warning th
 
 The wheel lists `fortress_unified` and `fortress_cns_connector` as modules. No `tests/` folder exists: the tests are `test_*.py` at the repo root.
 
+Key setup (EXECUTED 2026-12-09 at `8450b88`, Python 3.13). Set the audit key in the environment before building the kernel, and give the provenance key as bytes in the config:
+
+```python
+import os
+os.environ["FORTRESS_AUDIT_KEY"] = "replace-with-a-secret-from-your-store"   # read when the ledger is built
+from fortress_unified import FortressConfig, FortressUnified, Payload, payload_signature
+
+fortress = FortressUnified(FortressConfig(provenance_key=b"replace-with-a-secret"))
+payload = Payload("System stable", {"source_id": "test"})
+payload.metadata["signature"] = payload_signature(b"replace-with-a-secret", payload)
+result = fortress.process(payload, 5.0, 100.0)
+print(fortress.audit.ephemeral_key, result["integrity"], fortress.audit.verify_integrity())   # False VERIFIED True
+```
+
+Packaging and files: the wheel contains only `fortress_unified.py` and `fortress_cns_connector.py` (EXECUTED 2026-12-09: `pip wheel` then listing the archive). The `__init__.py` at the repo root is not in the wheel, and the tests are not either. The three `.ghost_*.json` files are output of the ghost_tools scanner, not part of the kernel: `.ghost_baseline.json` (currently an empty list), `.ghost_casefile.json` (a recorded decision for each finding) and `.ghost_ledger.json` (the scan run history).
+
 ## Testing and verification
 
-EXECUTED 2026-11-15 (Python 3.13): 82 passed, 1 skipped, 3 subtests passed. The skip is the CNS connector test because CNS was not installed. The README's earlier "48 tests" was stale. This shows the code behaves as tested. It does not show the controller is stable or the containment is sufficient.
+EXECUTED 2026-12-09 at `6e706c0` (Python 3.13): 90 passed, 1 skipped, 3 subtests passed without CNS; 153 passed with CNS v4.4.0 installed. The skip is the CNS connector test because CNS was not installed. (On 2026-11-15 the count was 82 passed, 1 skipped.) The README's earlier "48 tests" was stale. This shows the code behaves as tested. It does not show the controller is stable or the containment is sufficient.
+
+CI (`.github/workflows/tests.yml`, INSPECTED 2026-12-09) has three jobs on every push and pull request. `tests` installs `.[dev]` on Python 3.10, 3.11 and 3.12, fails if collection finds no tests, then runs the suite. `cns` installs `.[dev,cns]` on 3.11 and 3.12 with `FORTRESS_REQUIRE_CNS=1`, so the connector tests cannot skip. `wheel` builds the wheel, installs it in a clean environment outside the checkout and imports `fortress_unified` from it.
 
 ## Known limitations
 
@@ -117,7 +135,7 @@ Things to know:
 - **`invariants` mirrors the monitor, asymmetry included.** `InvariantMonitor.check` bounds `state` on both sides but `error`, `distortion` and `volatility` from above only (`error > 20.0`, no `abs()`), so a large negative error is not a `MODEL_FAILURE` and the gate passes it, as the kernel does. The gate reports what the kernel's predicate says and does not widen it; a consumer that wants a symmetric bound has to add one.
 - **A clamp as `RETRY` is the connector's inference.** The kernel never rejects a clamped action: `enforce` applies the clamp and the action goes on. The connector reports the clamp as `RETRY`, which blocks, so a connected consumer is stricter than the kernel here. The kernel's own clamped delta is in `reason` for a consumer that would rather accept it.
 - **Digests are stable.** Numpy scalars are turned into plain numbers before hashing, so a digest does not depend on the numpy version. A non-finite number, which CNS cannot hash, is digested as `{"nonfinite": "nan" | "inf" | "-inf"}` and the verdict stays bound. Content CNS cannot describe at all gives an unbound `TERMINAL_BREACH` (empty `subject_digest`, named by `cns.gate.unbound`) and never an exception or a `PASS`. For a tampered ledger that is a record holding a set, bytes or another object, a mapping with a non-string key, a lone surrogate, an integer of more than 4300 digits, a cycle, nesting deeper than CNS can recurse (a few hundred levels, which the kernel itself still accepts), or a ledger that has lost its `ledger` list.
-- **Three kernel outputs are not mapped.** `DriftMonitor` returns an advisory `(is_drifting, drift)`, `OscillationDetector` only feeds the `oscillation_detected` field of the result and the audit record, and the `VERIFIED` / `UNVERIFIED` label on the result is set from whether the payload carries a signature value. The kernel defines no consequence for any of them, so any outcome would be invented.
+- **Three kernel outputs are not mapped.** `DriftMonitor` returns an advisory `(is_drifting, drift)`, `OscillationDetector` only feeds the `oscillation_detected` field of the result and the audit record, and the `VERIFIED` / `UNVERIFIED` label on the result is set by the provenance check (`VERIFIED` only when a `provenance_key` is set and the payload's signature matches, see the Trust model). The kernel defines no consequence for any of them, so any outcome would be invented.
 
 Without CNS installed, the connector's functions raise `CnsNotInstalled` with the install command. Nothing else in the kernel changes. The connector adds its own tests in `test_fortress_cns_independence.py` (run in a subprocess with CNS blocked, never skipped) and `test_fortress_cns_connector.py` (skipped when CNS is absent, unless `FORTRESS_REQUIRE_CNS=1`, which CI's `cns` job sets so a missing CNS fails there).
 
