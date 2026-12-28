@@ -540,7 +540,9 @@ class EnergyController(Controller):
             self._log_state_transition("OVERRIDE", "NOMINAL", variance, energy_delta,
                                        f"Variance {variance:.3f} fell below threshold")
 
-        target_coeff = 1.0 / (1.0 + math.exp(self.config.sensitivity * (variance - self.config.state_engagement_threshold)))
+        # math.exp overflows above about 709. Capped at 700 the target is already ~1e-304, which is zero for blending.
+        exponent = self.config.sensitivity * (variance - self.config.state_engagement_threshold)
+        target_coeff = 1.0 / (1.0 + math.exp(min(exponent, 700.0)))
 
         if energy_delta > 0 and self.is_override_engaged:
             slew = 0.5

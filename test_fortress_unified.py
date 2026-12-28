@@ -424,6 +424,27 @@ class TestEnergyController(unittest.TestCase):
         self.assertLessEqual(controller.blending_coefficient, 1.0)
         self.assertEqual(result["blending_coefficient"], round(controller.blending_coefficient, 3))
 
+    def test_an_error_spike_engages_the_override_instead_of_raising(self):
+        # Until 2026-12-28 a spike above about 3,163 after 20 steady readings
+        # overflowed math.exp. The call raised, nothing reached the ledger, and
+        # the next nine ordinary calls raised too, until the spike left the
+        # error history.
+        for spike in (1e4, -1e4, 1e100):
+            with self.subTest(spike=spike):
+                fortress = FortressUnified(FortressConfig(controller_mode="energy"))
+                payload = Payload("Spike", {})
+                for _ in range(20):
+                    before = fortress.process(payload, 5.0, 1000.0)
+
+                result = fortress.process(payload, spike, 1000.0)
+                self.assertEqual(result["mode"], "OVERRIDE")
+                self.assertLess(result["blending_coefficient"], before["blending_coefficient"])
+
+                for _ in range(10):
+                    fortress.process(payload, 5.0, 1000.0)
+                self.assertEqual(len(fortress.audit.ledger), 31)
+                self.assertTrue(fortress.audit.verify_integrity())
+
 
 class TestFortressUnified(unittest.TestCase):
     def test_sage_mode_selection(self):
